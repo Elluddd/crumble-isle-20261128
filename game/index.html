@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Crumble Isle</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%230a2833'/%3E%3Crect x='4' y='6' width='8' height='5' rx='1' fill='%23ffb45e'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --amber: #ffb45e;
+    --amber-bright: #ffd79a;
+    --teal: #7fd6c8;
+    --moss: #9ed49a;
+    --ink: #061319;
+    --panel: rgba(5, 20, 27, 0.72);
+    --edge: rgba(154, 226, 214, 0.22);
+    --text: #eaf6f3;
+    --muted: #9fb9b8;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0a1c25; color: var(--text); }
+  body { font-family: "Avenir Next", "Segoe UI", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+  #world { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
+  #hud { position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity 220ms ease; }
+  #hud.on { opacity: 1; }
+
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--edge);
+    border-radius: 10px;
+    backdrop-filter: blur(7px);
+    box-shadow: 0 8px 26px rgba(0, 0, 0, 0.35);
+  }
+
+  /* ---- island integrity, top left ---- */
+  #integrity { position: absolute; left: 22px; top: 20px; padding: 12px 14px 13px; width: 268px; }
+  .eyebrow { font-size: 10px; letter-spacing: 0.22em; text-transform: uppercase; color: var(--muted); margin: 0 0 3px; }
+  #integrity .row { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+  #integrity .value { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 22px; font-weight: 600; color: var(--teal); }
+  #integrity .value.low { color: #ff8f6b; }
+  #integrity .sub { font-size: 11px; color: var(--muted); }
+  .bar { height: 7px; border-radius: 99px; background: rgba(255, 255, 255, 0.09); margin-top: 8px; overflow: hidden; }
+  .bar > i { display: block; height: 100%; width: 100%; border-radius: 99px;
+    background: linear-gradient(90deg, #46b9a6, #8ee6bf 55%, var(--amber)); transition: width 260ms linear; }
+
+  /* ---- score, top right ---- */
+  #score { position: absolute; right: 22px; top: 20px; padding: 12px 16px 13px; min-width: 200px; text-align: right; }
+  #score .value { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 30px; font-weight: 700; color: var(--amber-bright); letter-spacing: 0.02em; line-height: 1.05; }
+  #score .split { font-size: 11px; color: var(--muted); margin-top: 2px; }
+  #score .split b { color: var(--text); font-weight: 600; }
+
+  /* ---- next wave, top center ---- */
+  #wave { position: absolute; left: 50%; top: 20px; transform: translateX(-50%); padding: 8px 16px; display: flex; align-items: center; gap: 9px; font-size: 12px; }
+  #wave .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--teal); box-shadow: 0 0 10px var(--teal); }
+  #wave.calm .dot { background: var(--teal); }
+  #wave.warn { border-color: rgba(255, 150, 100, 0.5); }
+  #wave.warn .dot { background: #ff8f6b; box-shadow: 0 0 12px #ff8f6b; }
+  #wave b { font-family: ui-monospace, Menlo, monospace; font-size: 14px; color: var(--text); }
+  #wave .label { letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); font-size: 10px; }
+
+  /* ---- crosshair ---- */
+  #crosshair { position: absolute; left: 50%; top: 50%; width: 18px; height: 18px; margin: -9px 0 0 -9px; opacity: 0; }
+  #crosshair.on { opacity: 0.9; }
+  #crosshair::before, #crosshair::after { content: ""; position: absolute; background: rgba(255, 247, 232, 0.85); box-shadow: 0 0 3px rgba(0,0,0,0.6); }
+  #crosshair::before { left: 8px; top: 0; width: 2px; height: 18px; }
+  #crosshair::after { top: 8px; left: 0; height: 2px; width: 18px; }
+
+  /* ---- hotbar ---- */
+  #hotbar { position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%); display: flex; gap: 7px; padding: 7px; }
+  .slot { width: 62px; height: 62px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.1);
+    background: rgba(255, 255, 255, 0.04); position: relative; display: flex; align-items: center; justify-content: center; transition: transform 120ms ease, border-color 120ms ease; }
+  .slot .swatch { width: 32px; height: 32px; border-radius: 5px; box-shadow: inset 0 2px 0 rgba(255,255,255,0.25), inset 0 -3px 0 rgba(0,0,0,0.3); }
+  .slot .key { position: absolute; top: 4px; left: 6px; font-size: 10px; color: rgba(255,255,255,0.5); font-family: ui-monospace, Menlo, monospace; }
+  .slot .count { position: absolute; right: 6px; bottom: 3px; font-family: ui-monospace, Menlo, monospace; font-size: 12px; font-weight: 600; color: var(--text); text-shadow: 0 1px 2px #000; }
+  .slot.sel { border-color: var(--amber); background: rgba(255, 180, 94, 0.13); transform: translateY(-4px); }
+  .slot.emptyof .count { color: #ff8f6b; }
+  #hotbarhint { position: absolute; left: 50%; bottom: 92px; transform: translateX(-50%); font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; color: rgba(220, 240, 236, 0.55); }
+  #controls { position: absolute; right: 22px; bottom: 22px; font-size: 11px; line-height: 1.7; color: rgba(220, 240, 236, 0.62); text-align: right; }
+  #controls b { color: var(--text); font-weight: 600; }
+
+  /* ---- toast ---- */
+  #toast { position: absolute; left: 50%; top: 88px; transform: translate(-50%, -8px); opacity: 0;
+    padding: 9px 18px; border-radius: 99px; background: rgba(10, 24, 30, 0.82); border: 1px solid rgba(255,180,94,0.35);
+    color: var(--amber-bright); font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; transition: opacity 220ms ease, transform 220ms ease; }
+  #toast.on { opacity: 1; transform: translate(-50%, 0); }
+
+  /* ---- full screens ---- */
+  .screen { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+    background: radial-gradient(120% 80% at 50% 20%, rgba(9, 32, 40, 0.35), rgba(3, 11, 16, 0.82) 70%);
+    opacity: 0; pointer-events: none; transition: opacity 240ms ease; }
+  .screen.on { opacity: 1; pointer-events: auto; }
+  .card { width: min(760px, calc(100vw - 48px)); padding: 44px 48px 38px; border-radius: 18px; text-align: center;
+    background: linear-gradient(160deg, rgba(9, 30, 37, 0.9), rgba(5, 17, 23, 0.9)); border: 1px solid rgba(154, 226, 214, 0.18);
+    box-shadow: 0 30px 90px rgba(0, 0, 0, 0.55); }
+  .kicker { font-size: 11px; letter-spacing: 0.3em; text-transform: uppercase; color: var(--teal); margin: 0 0 10px; }
+  h1 { margin: 0; font-size: clamp(40px, 7vw, 74px); font-weight: 800; letter-spacing: 0.12em; line-height: 0.98;
+    color: #f7fbf8; text-shadow: 0 0 28px rgba(255, 180, 94, 0.28); }
+  h1 em { font-style: normal; color: var(--amber); }
+  .tagline { margin: 14px 0 0; font-size: 15px; color: #c8dcd8; letter-spacing: 0.02em; }
+  .rule { width: 56px; height: 2px; margin: 22px auto; background: linear-gradient(90deg, transparent, var(--amber), transparent); }
+  .twist { margin: 0 auto; max-width: 560px; font-size: 13.5px; line-height: 1.65; color: #a9c3c1; }
+  .twist b { color: var(--amber-bright); font-weight: 600; }
+  .controls-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px 18px; margin: 22px auto 0;
+    max-width: 560px; text-align: left; font-size: 12px; color: var(--muted); }
+  .controls-grid kbd { font-family: ui-monospace, Menlo, monospace; font-size: 10.5px; color: var(--text);
+    background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.12); border-radius: 4px; padding: 1px 5px; margin-right: 6px; }
+  button.cta { margin-top: 26px; pointer-events: auto; cursor: pointer; font: inherit; font-weight: 650; font-size: 14px;
+    letter-spacing: 0.13em; text-transform: uppercase; color: #201207; background: linear-gradient(180deg, #ffcf8e, #f2a448);
+    border: 0; border-radius: 8px; padding: 13px 30px; box-shadow: 0 8px 26px rgba(242, 164, 72, 0.28); transition: transform 120ms ease, filter 120ms ease; }
+  button.cta:hover { transform: translateY(-1px); filter: brightness(1.06); }
+  button.cta:active { transform: translateY(1px); }
+  .foot { margin: 18px 0 0; font-size: 10.5px; letter-spacing: 0.16em; text-transform: uppercase; color: rgba(200, 222, 218, 0.42); }
+
+  #lose .kicker { color: #ff9d74; }
+  #lose h1 { font-size: clamp(34px, 5.6vw, 58px); letter-spacing: 0.08em; }
+  .scoreboard { display: flex; justify-content: center; gap: 0; margin: 24px auto 0; max-width: 520px;
+    border: 1px solid rgba(154, 226, 214, 0.16); border-radius: 12px; overflow: hidden; }
+  .scoreboard div { flex: 1; padding: 13px 10px 14px; background: rgba(255,255,255,0.025); border-left: 1px solid rgba(154,226,214,0.12); }
+  .scoreboard div:first-child { border-left: 0; }
+  .scoreboard span { display: block; font-size: 9.5px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--muted); }
+  .scoreboard strong { display: block; margin-top: 4px; font-family: ui-monospace, Menlo, monospace; font-size: 25px; color: var(--text); }
+  .scoreboard div.big strong { color: var(--amber-bright); }
+  #lose .twist { margin-top: 20px; font-size: 12.5px; }
+  #paused h1 { font-size: clamp(30px, 5vw, 50px); letter-spacing: 0.16em; }
+  #paused .tagline { margin-top: 12px; }
+
+  @media (max-width: 720px) {
+    #controls { display: none; }
+    #integrity { width: 200px; }
+    .controls-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .card { padding: 30px 22px; }
+  }
+</style>
+</head>
+<body>
+<canvas id="world" aria-label="Crumble Isle: a floating voxel sky island whose rim cracks and falls into the void; mine blocks and build crystal outposts outward"></canvas>
+
+<div id="hud">
+  <section id="integrity" class="panel">
+    <p class="eyebrow">Island integrity</p>
+    <div class="row"><span class="value" id="integrity-value">100%</span><span class="sub" id="integrity-sub">rim stable</span></div>
+    <div class="bar"><i id="integrity-bar"></i></div>
+  </section>
+
+  <section id="score" class="panel">
+    <p class="eyebrow">Score</p>
+    <div class="value" id="score-value">0</div>
+    <div class="split">reach <b id="reach-value">0</b> &nbsp;+&nbsp; built <b id="placed-value">0</b></div>
+    <div class="split pack">pack <b id="pack-value">0</b> blocks</div>
+  </section>
+
+  <div id="wave" class="panel calm">
+    <span class="dot"></span><span class="label">Rim wave</span><b id="wave-value">10.0</b><span class="label">s</span>
+  </div>
+
+  <div id="crosshair"></div>
+  <div id="toast"></div>
+  <div id="hotbarhint">1 – 5 choose block</div>
+  <div id="hotbar" class="panel"></div>
+  <div id="controls">
+    <b>WASD</b> move &nbsp; <b>Space</b> jump<br>
+    <b>Left click</b> mine &nbsp; <b>Right click</b> place<br>
+    <b>1–5</b> block &nbsp; <b>R</b> restart &nbsp; <b>Esc</b> pause
+  </div>
+</div>
+
+<section id="title" class="screen on">
+  <div class="card">
+    <p class="kicker">A voxel sky at dusk</p>
+    <h1>CRUMBLE<br><em>ISLE</em></h1>
+    <p class="tagline">The rim cracks. The void waits. Build outward anyway.</p>
+    <div class="rule"></div>
+    <p class="twist">Every few seconds the island's outer rim cracks and falls away. Mine the core for
+      <b>skyrock</b> and <b>amber crystal</b>, then build a bridge past the breaking edge. Crystal and
+      emberglass <b>never crumble</b> — they are the only ground that outlives a wave. Your score is how far you
+      reached plus how much you built.</p>
+    <div class="controls-grid">
+      <div><kbd>WASD</kbd>walk</div>
+      <div><kbd>Mouse</kbd>look</div>
+      <div><kbd>Space</kbd>jump</div>
+      <div><kbd>L-click</kbd>mine</div>
+      <div><kbd>R-click</kbd>place</div>
+      <div><kbd>1–5</kbd>pick block</div>
+    </div>
+    <button class="cta" id="start-button">Step onto the isle</button>
+    <p class="foot">Teal dusk · amber crystal · mossy skyrock</p>
+  </div>
+</section>
+
+<section id="lose" class="screen">
+  <div class="card">
+    <p class="kicker">The rim gave way</p>
+    <h1>SWALLOWED<br>BY THE VOID</h1>
+    <p class="tagline">The isle is still up there, crumbling without you.</p>
+    <div class="scoreboard">
+      <div class="big"><span>Score</span><strong id="lose-score">0</strong></div>
+      <div><span>Farthest reach</span><strong id="lose-reach">0</strong></div>
+      <div><span>Blocks placed</span><strong id="lose-placed">0</strong></div>
+      <div><span>Rim waves</span><strong id="lose-waves">0</strong></div>
+    </div>
+    <p class="twist">Crystal outposts hold their ground; skyrock and moss do not. Next time, spend the amber
+      before the rim reaches you.</p>
+    <button class="cta" id="restart-button">Rebuild the isle · R</button>
+    <p class="foot">Press R to restart</p>
+  </div>
+</section>
+
+<section id="paused" class="screen">
+  <div class="card">
+    <p class="kicker">Paused</p>
+    <h1>HOLDING<br>THE EDGE</h1>
+    <p class="tagline">Click anywhere to pick the pick back up.</p>
+  </div>
+</section>
+
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.min.js" } }
+</script>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
